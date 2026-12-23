@@ -1,0 +1,1664 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>聖誕節互動抽籤</title>
+  <style>
+    /* =========================================================
+       設計權杖：繽紛聖誕紅金漸層、常青樹綠光暈、暖金邊框、零外部依賴
+       ========================================================= */
+    :root {
+      --bg-0: #160306;
+      --bg-1: #470a12;
+      --bg-2: #861420;
+      --panel: rgba(34, 7, 12, 0.90);
+      --panel-2: rgba(20, 4, 8, 0.93);
+      --gold: #f7d882;
+      --gold-soft: rgba(247, 216, 130, 0.40);
+      --gold-strong: rgba(247, 216, 130, 0.86);
+      --crimson: #c62828;
+      --pine: #16422d;
+      --ink: #fffaf0;
+      --muted: #f5dede;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #fda4af;
+      --r-lg: 18px;
+      --r-md: 12px;
+      --r-sm: 8px;
+      --shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(247, 216, 130, 0.28) 0%, rgba(247, 216, 130, 0) 36%),
+        radial-gradient(circle at 88% 14%, rgba(52, 211, 153, 0.23) 0%, rgba(22, 66, 45, 0.10) 28%, rgba(22, 66, 45, 0) 48%),
+        radial-gradient(circle at 80% 84%, rgba(116, 192, 252, 0.19) 0%, rgba(116, 192, 252, 0) 38%),
+        radial-gradient(circle at 18% 86%, rgba(251, 113, 133, 0.22) 0%, rgba(251, 113, 133, 0) 40%),
+        radial-gradient(circle at 50% -4%, rgba(255, 224, 130, 0.24) 0%, rgba(164, 24, 38, 0.65) 32%, var(--bg-1) 66%, var(--bg-0) 100%);
+      background-color: var(--bg-1);
+      overflow-x: hidden;
+    }
+
+    /* 繽紛聖誕散景光暈層（低對比、不干擾文字與卡片可讀性） */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        radial-gradient(circle at 10% 34%, rgba(255, 224, 130, 0.15) 0 74px, transparent 78px),
+        radial-gradient(circle at 32% 68%, rgba(74, 222, 128, 0.13) 0 96px, transparent 100px),
+        radial-gradient(circle at 64% 24%, rgba(251, 113, 133, 0.14) 0 68px, transparent 72px),
+        radial-gradient(circle at 90% 54%, rgba(125, 211, 252, 0.14) 0 88px, transparent 92px),
+        radial-gradient(circle at 52% 92%, rgba(247, 216, 130, 0.12) 0 80px, transparent 84px);
+      filter: blur(18px);
+      opacity: 0.9;
+    }
+
+    /* 背景多層飄雪與中獎彩帶 Canvas */
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* 頂部彩色聖誕燈飾串 */
+    .lights-bar {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 10px 6px;
+      pointer-events: none;
+      border-bottom: 1px solid rgba(255, 250, 240, 0.12);
+    }
+
+    .bulb {
+      width: 10px;
+      height: 16px;
+      border-radius: 50% 50% 45% 45%;
+      margin-top: 6px;
+      position: relative;
+      animation: twinkle 1.7s ease-in-out infinite alternate;
+    }
+
+    .bulb::before {
+      content: "";
+      position: absolute;
+      top: -5px;
+      left: 2px;
+      width: 6px;
+      height: 5px;
+      background: #2c1014;
+      border-radius: 2px;
+    }
+
+    .bulb:nth-child(4n+1) { background: #ff6b6b; color: #ff6b6b; animation-delay: 0s; }
+    .bulb:nth-child(4n+2) { background: #ffe066; color: #ffe066; animation-delay: 0.4s; }
+    .bulb:nth-child(4n+3) { background: #4ade80; color: #4ade80; animation-delay: 0.8s; }
+    .bulb:nth-child(4n+4) { background: #74c0fc; color: #74c0fc; animation-delay: 1.2s; }
+
+    @keyframes twinkle {
+      0% { opacity: 0.5; box-shadow: 0 0 4px currentColor; }
+      100% { opacity: 1; box-shadow: 0 0 15px currentColor, 0 3px 12px currentColor; }
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 3;
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 10px 14px 28px;
+    }
+
+    /* 頂部標題與控制列 */
+    .header {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-radius: var(--r-lg);
+      background: linear-gradient(145deg, rgba(64, 11, 19, 0.95), rgba(24, 5, 9, 0.96));
+      border: 1px solid var(--gold-soft);
+      box-shadow: var(--shadow);
+    }
+
+    .corner-holly {
+      position: absolute;
+      top: -6px;
+      right: 12px;
+      width: 68px;
+      height: 44px;
+      opacity: 0.72;
+      pointer-events: none;
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--gold);
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(247, 216, 130, 0.14);
+      border: 1px solid rgba(247, 216, 130, 0.40);
+    }
+
+    .title {
+      margin: 5px 0 3px;
+      font-size: clamp(1.35rem, 2.4vw, 1.95rem);
+      font-weight: 900;
+      color: var(--gold);
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--gold-soft);
+      background: rgba(255, 250, 240, 0.09);
+      color: var(--ink);
+      border-radius: var(--r-sm);
+      padding: 7px 11px;
+      font-size: 0.83rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      border-color: var(--gold);
+      background: rgba(255, 250, 240, 0.16);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #fbe29c, #d4a02d);
+      color: #211005;
+      border-color: #fff3c4;
+    }
+
+    .btn-active {
+      background: rgba(22, 101, 52, 0.46);
+      border-color: rgba(110, 231, 183, 0.75);
+      color: #d1fae5;
+    }
+
+    .mode-select {
+      background: #24060a;
+      color: var(--ink);
+      border: 1px solid var(--gold-soft);
+      border-radius: var(--r-sm);
+      padding: 7px 9px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      border: 1px solid rgba(255, 250, 240, 0.22);
+      background: rgba(18, 3, 6, 0.52);
+    }
+
+    .badge-ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.52); }
+    .badge-warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.52); }
+    .badge-err { color: var(--err); border-color: rgba(253, 164, 175, 0.55); }
+
+    /* 行內提示 / 確認重設 / 解除卡住列 */
+    .notice {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--r-md);
+      background: rgba(74, 10, 18, 0.94);
+      border: 1px solid var(--gold-strong);
+      font-size: 0.88rem;
+    }
+
+    .notice-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    /* 三欄式主版面（平板/桌機橫向並排） */
+    .board {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: 1.45fr 0.88fr 1.05fr;
+      gap: 12px;
+      align-items: start;
+    }
+
+    @media (max-width: 1080px) {
+      .board {
+        grid-template-columns: 1fr 1fr;
+      }
+      .col-right {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .board {
+        grid-template-columns: 1fr;
+      }
+      .col-right {
+        grid-column: auto;
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--gold-soft);
+      border-radius: var(--r-lg);
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    /* 左欄：統計卡 + 抽籤舞台 */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+
+    .stat-card {
+      background: var(--panel-2);
+      border: 1px solid rgba(247, 216, 130, 0.32);
+      border-radius: var(--r-md);
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .stat-value {
+      margin-top: 3px;
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: var(--gold);
+    }
+
+    .stage-box {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--r-lg);
+      border: 1.5px solid var(--gold-strong);
+      background:
+        radial-gradient(circle at 50% 24%, rgba(247, 216, 130, 0.20), transparent 62%),
+        linear-gradient(180deg, rgba(102, 16, 26, 0.96), rgba(32, 5, 9, 0.98));
+      padding: 26px 18px 22px;
+      text-align: center;
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .stage-ribbon {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      width: 44px;
+      height: 44px;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    .stage-ornament {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      width: 44px;
+      height: 44px;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    .gift {
+      font-size: 3.1rem;
+      line-height: 1;
+      filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+      animation: floaty 2.6s ease-in-out infinite;
+    }
+
+    .gift.shaking {
+      animation: shake 0.14s infinite alternate;
+    }
+
+    @keyframes floaty {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+
+    @keyframes shake {
+      0% { transform: rotate(-7deg) scale(1.05); }
+      100% { transform: rotate(7deg) scale(1.09); }
+    }
+
+    .stage-tag {
+      margin-top: 10px;
+      display: inline-block;
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--gold);
+      background: rgba(247, 216, 130, 0.16);
+      border: 1px solid var(--gold-soft);
+    }
+
+    .winner-text {
+      margin: 12px 0 6px;
+      font-size: clamp(2.3rem, 5.2vw, 3.8rem);
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 26px rgba(247, 216, 130, 0.65);
+      min-height: 1.2em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .winner-text.pop {
+      animation: pop 0.34s cubic-bezier(0.2, 1.35, 0.4, 1);
+    }
+
+    @keyframes pop {
+      0% { transform: scale(0.75); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .stage-hint {
+      margin: 0 0 16px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .draw-btn {
+      appearance: none;
+      border: 1.5px solid #ffe599;
+      border-radius: 12px;
+      padding: 13px 34px;
+      font-size: 1.08rem;
+      font-weight: 900;
+      color: #fffaf0;
+      background: linear-gradient(180deg, #e03131 0%, #9b141c 100%);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 240, 190, 0.45);
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .draw-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.06);
+    }
+
+    .draw-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .stage-foot {
+      margin-top: 10px;
+      font-size: 0.76rem;
+      color: rgba(255, 232, 232, 0.84);
+    }
+
+    /* 中間欄：已抽出號碼 */
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--gold);
+    }
+
+    .drawn-scroll {
+      max-height: 455px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      padding-right: 3px;
+    }
+
+    .drawn-scroll .empty {
+      grid-column: span 2;
+    }
+
+    .drawn-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: var(--r-sm);
+      background: rgba(153, 27, 27, 0.38);
+      border: 1px solid rgba(247, 216, 130, 0.46);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .drawn-item.selected {
+      outline: 2px solid var(--gold);
+      background: rgba(247, 216, 130, 0.22);
+    }
+
+    .drawn-seq {
+      font-size: 0.74rem;
+      color: var(--gold);
+      font-weight: 800;
+    }
+
+    /* 右側欄：上下分區 */
+    .col-right {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .roster-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 9px;
+    }
+
+    .search-box {
+      flex: 1 1 130px;
+      min-width: 110px;
+      background: rgba(15, 3, 5, 0.48);
+      border: 1px solid var(--gold-soft);
+      border-radius: var(--r-sm);
+      padding: 6px 9px;
+      color: var(--ink);
+      font-size: 0.82rem;
+    }
+
+    .roster-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      max-height: 270px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .num-btn {
+      appearance: none;
+      border: 1px solid rgba(247, 216, 130, 0.32);
+      background: rgba(255, 250, 240, 0.08);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 6px 4px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+
+    .num-btn.teacher {
+      grid-column: span 5;
+      background: rgba(22, 66, 45, 0.62);
+      border-color: rgba(247, 216, 130, 0.64);
+      font-size: 0.82rem;
+    }
+
+    .num-btn.excluded {
+      opacity: 0.36;
+      text-decoration: line-through;
+    }
+
+    .num-btn.drawn {
+      border-color: rgba(251, 191, 36, 0.85);
+      background: rgba(251, 191, 36, 0.22);
+      color: #fef08a;
+    }
+
+    .history-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 150px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .history-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: rgba(15, 3, 5, 0.44);
+      font-size: 0.8rem;
+    }
+
+    .empty {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.84rem;
+      opacity: 0.85;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+  <div class="lights-bar" id="lights-bar" aria-hidden="true"></div>
+
+  <div class="wrap">
+    <!-- 頂部標題與控制列 -->
+    <header class="header">
+      <svg class="corner-holly" viewBox="0 0 80 52" aria-hidden="true">
+        <path d="M18 32 C10 18, 28 8, 40 24 C32 36, 22 38, 18 32 Z" fill="#228b54" stroke="#f7d882" stroke-width="1.4" />
+        <path d="M62 32 C70 18, 52 8, 40 24 C48 36, 58 38, 62 32 Z" fill="#166534" stroke="#f7d882" stroke-width="1.4" />
+        <circle cx="40" cy="28" r="5" fill="#ef4444" stroke="#ffe599" stroke-width="1.2" />
+        <circle cx="33" cy="33" r="3.8" fill="#dc2626" />
+        <circle cx="47" cy="33" r="3.8" fill="#dc2626" />
+      </svg>
+
+      <div>
+        <div class="kicker">MERRY CHRISTMAS LUCKY DRAW</div>
+        <h1 class="title">聖誕節互動抽籤</h1>
+        <p class="subtitle">名單包含 1～44 號、淑華老師、倫志老師。按 Space 快速抽籤。</p>
+      </div>
+      <div class="header-controls">
+        <button type="button" class="btn btn-gold" id="sound-toggle">音效：開</button>
+        <button type="button" class="btn" id="audio-unlock">解鎖音效</button>
+        <button type="button" class="btn" id="sound-test">音效測試</button>
+        <select class="mode-select" id="audio-mode" aria-label="音效模式">
+          <option value="auto" selected>自動</option>
+          <option value="web">Web音效</option>
+          <option value="wav">內建WAV</option>
+        </select>
+        <button type="button" class="btn btn-active" id="no-repeat-btn">不重複抽籤（已開啟）</button>
+        <button type="button" class="btn" id="reset-btn">重設抽籤</button>
+        <span class="badge badge-warn" id="audio-status">音效：待解鎖</span>
+      </div>
+    </header>
+
+    <!-- 行內提示 / 確認重設 / 解除卡住列 -->
+    <div class="notice hidden" id="notice" role="status" aria-live="polite">
+      <div id="notice-text"></div>
+      <div class="notice-actions">
+        <button type="button" class="btn btn-gold hidden" id="confirm-reset">確認重設</button>
+        <button type="button" class="btn hidden" id="unstick-btn">解除卡住</button>
+        <button type="button" class="btn" id="close-notice">關閉</button>
+      </div>
+    </div>
+
+    <!-- 三欄式主版面 -->
+    <main class="board">
+      <!-- 左側主舞台 -->
+      <section class="panel">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">總人數</div>
+            <div class="stat-value" id="stat-roster">46</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">剩餘可抽</div>
+            <div class="stat-value" id="stat-pool">46 / 46</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">已抽出</div>
+            <div class="stat-value" id="stat-drawn">0</div>
+          </div>
+        </div>
+
+        <div class="stage-box">
+          <svg class="stage-ribbon" viewBox="0 0 56 56" aria-hidden="true">
+            <path d="M8 8 L28 8 L8 28 Z" fill="#f7d882" opacity="0.7" />
+            <circle cx="16" cy="16" r="4" fill="#ef4444" />
+          </svg>
+          <svg class="stage-ornament" viewBox="0 0 56 56" aria-hidden="true">
+            <line x1="38" y1="0" x2="38" y2="14" stroke="#f7d882" stroke-width="2" />
+            <circle cx="38" cy="26" r="12" fill="#b91c1c" stroke="#f7d882" stroke-width="2" />
+            <path d="M38 18 L40 24 L46 24 L41 28 L43 34 L38 30 L33 34 L35 28 L30 24 L36 24 Z" fill="#ffe599" />
+          </svg>
+
+          <div>
+            <div class="gift" id="gift" aria-hidden="true">🎁</div>
+            <div class="stage-tag" id="stage-tag">聖誕幸運抽籤</div>
+          </div>
+
+          <div>
+            <div class="winner-text" id="winner-text">準備抽籤</div>
+            <p class="stage-hint" id="stage-hint">點擊下方「開始抽籤」或按空白鍵抽出幸運名單</p>
+            <button type="button" class="draw-btn" id="draw-btn">開始抽籤</button>
+          </div>
+
+          <div class="stage-foot" id="stage-foot">不重複抽籤已啟用｜Space 快捷抽籤｜iPad/iPhone 請關閉側邊靜音鍵並調高音量</div>
+        </div>
+      </section>
+
+      <!-- 中間欄：已抽出號碼 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">已抽出號碼</h2>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="badge badge-ok" id="remaining-badge">剩餘 46 / 46</span>
+            <span class="badge badge-err" id="drawn-count-badge">0 張</span>
+          </div>
+        </div>
+        <div class="drawn-scroll" id="drawn-scroll">
+          <p class="empty">尚未抽出任何號碼，開始抽籤後會依順序顯示在這裡。</p>
+        </div>
+      </section>
+
+      <!-- 右側欄：上下分區 -->
+      <div class="col-right">
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">參與名單</h2>
+            <span class="badge badge-warn" id="active-count-badge">啟用 46</span>
+          </div>
+          <div class="roster-tools">
+            <input type="search" class="search-box" id="search-box" placeholder="搜尋號碼或老師..." />
+            <button type="button" class="btn btn-active" id="filter-all">全部 46</button>
+            <button type="button" class="btn btn-active" id="filter-t1">淑華老師</button>
+            <button type="button" class="btn btn-active" id="filter-t2">倫志老師</button>
+          </div>
+          <div class="roster-grid" id="roster-grid"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">抽籤紀錄</h2>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn" id="copy-btn">複製紀錄</button>
+              <button type="button" class="btn" id="export-btn">匯出 TXT</button>
+            </div>
+          </div>
+          <ul class="history-list" id="history-list">
+            <li class="empty">目前尚無抽籤紀錄。</li>
+          </ul>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =========================================================
+         1. 名單定義：1～44 號顯示「第 X 號」；兩位老師僅顯示姓名
+         ========================================================= */
+      function createRoster() {
+        var list = [];
+        for (var i = 1; i <= 44; i++) {
+          list.push({
+            id: i,
+            label: "第 " + i + " 號",
+            gridLabel: String(i),
+            searchText: "第 " + i + " 號 " + i,
+            isTeacher: false
+          });
+        }
+        list.push({
+          id: 45,
+          label: "淑華老師",
+          gridLabel: "淑華老師",
+          searchText: "淑華老師",
+          isTeacher: true
+        });
+        list.push({
+          id: 46,
+          label: "倫志老師",
+          gridLabel: "倫志老師",
+          searchText: "倫志老師",
+          isTeacher: true
+        });
+        return list;
+      }
+
+      var ROSTER = createRoster();
+
+      /* =========================================================
+         2. 狀態與單飛抽籤控制器
+         ========================================================= */
+      var state = {
+        activeIds: new Set(ROSTER.map(function (r) { return r.id; })),
+        drawnIds: new Set(),
+        history: [],
+        selectedOrder: null,
+        noRepeat: true,
+        search: "",
+        isDrawing: false,
+        drawToken: 0,
+        soundEnabled: true,
+        audioMode: "auto"
+      };
+
+      var runtime = {
+        rafId: null,
+        watchdogId: null,
+        winner: null
+      };
+
+      var $ = function (id) { return document.getElementById(id); };
+
+      /* =========================================================
+         3. 提示列與看門狗防卡住
+         ========================================================= */
+      function showNotice(msg, opts) {
+        opts = opts || {};
+        $("notice-text").textContent = msg;
+        $("confirm-reset").classList.toggle("hidden", !opts.confirmReset);
+        $("unstick-btn").classList.toggle("hidden", !opts.unstick);
+        $("notice").classList.remove("hidden");
+      }
+
+      function hideNotice() {
+        $("notice").classList.add("hidden");
+        $("confirm-reset").classList.add("hidden");
+        $("unstick-btn").classList.add("hidden");
+      }
+
+      function clearTimers() {
+        if (runtime.rafId !== null) {
+          try { cancelAnimationFrame(runtime.rafId); } catch (_) {}
+          runtime.rafId = null;
+        }
+        if (runtime.watchdogId !== null) {
+          try { clearTimeout(runtime.watchdogId); } catch (_) {}
+          runtime.watchdogId = null;
+        }
+        runtime.winner = null;
+      }
+
+      function forceUnstick(reason) {
+        state.drawToken += 1;
+        clearTimers();
+        state.isDrawing = false;
+        $("gift").classList.remove("shaking");
+        renderAll();
+        showNotice("已解除抽籤卡住（" + (reason || "手動解除") + "），可重新抽籤。");
+      }
+
+      /* =========================================================
+         4. 強化雙軌音效引擎（Web Audio + WAV Blob/DataURI，無語音）
+         ========================================================= */
+      var AudioEngine = (function () {
+        var ctx = null;
+        var comp = null;
+        var tickWavUrl = null;
+        var winWavUrl = null;
+        var winBlobUrl = null;
+        var wavPool = [];
+        var poolIdx = 0;
+        var lastWinWavAt = 0;
+        var lastResult = "待解鎖";
+        var lastKind = "warn";
+
+        function setBadge(text, kind) {
+          lastResult = text;
+          lastKind = kind || "warn";
+          var el = $("audio-status");
+          if (!el) return;
+          var ctxState = ctx ? ctx.state : "none";
+          el.textContent = "音效：" + state.audioMode + " | ctx:" + ctxState + " | " + text;
+          el.className = "badge " + (kind === "ok" ? "badge-ok" : kind === "err" ? "badge-err" : "badge-warn");
+        }
+
+        function ensureCtx() {
+          if (ctx) return ctx;
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          ctx = new AC();
+          comp = ctx.createDynamicsCompressor();
+          comp.threshold.value = -10;
+          comp.knee.value = 14;
+          comp.ratio.value = 4;
+          comp.attack.value = 0.002;
+          comp.release.value = 0.16;
+          comp.connect(ctx.destination);
+          return ctx;
+        }
+
+        function buildWavBytes(sr, samples) {
+          var buf = new ArrayBuffer(44 + samples.length * 2);
+          var view = new DataView(buf);
+          function str(off, s) {
+            for (var i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+          }
+          str(0, "RIFF");
+          view.setUint32(4, 36 + samples.length * 2, true);
+          str(8, "WAVE");
+          str(12, "fmt ");
+          view.setUint32(16, 16, true);
+          view.setUint16(20, 1, true);
+          view.setUint16(22, 1, true);
+          view.setUint32(24, sr, true);
+          view.setUint32(28, sr * 2, true);
+          view.setUint16(32, 2, true);
+          view.setUint16(34, 16, true);
+          str(36, "data");
+          view.setUint32(40, samples.length * 2, true);
+          var off = 44;
+          for (var i = 0; i < samples.length; i++) {
+            var v = Math.max(-1, Math.min(1, samples[i]));
+            view.setInt16(off, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+            off += 2;
+          }
+          return buf;
+        }
+
+        function bytesToDataUrl(buf) {
+          var bytes = new Uint8Array(buf);
+          var bin = "";
+          for (var j = 0; j < bytes.length; j += 0x8000) {
+            bin += String.fromCharCode.apply(null, bytes.subarray(j, j + 0x8000));
+          }
+          return "data:audio/wav;base64," + btoa(bin);
+        }
+
+        function ensureWavAssets() {
+          if (!tickWavUrl) {
+            var sr = 22050;
+            var n = Math.floor(sr * 0.055);
+            var arr = new Float32Array(n);
+            for (var i = 0; i < n; i++) {
+              var t = i / sr;
+              arr[i] = Math.sin(2 * Math.PI * 1046.5 * t) * Math.exp(-t * 52) * 0.55;
+            }
+            tickWavUrl = bytesToDataUrl(buildWavBytes(sr, arr));
+          }
+          if (!winWavUrl) {
+            var sr2 = 22050;
+            var n2 = Math.floor(sr2 * 0.90);
+            var arr2 = new Float32Array(n2);
+            // 純淨單層上升中獎鐘聲琶音（無尾段和弦墊底、無雪橇鈴鐺雜訊）
+            var notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+            for (var k = 0; k < notes.length; k++) {
+              var start = k * 0.085;
+              var dur = 0.34;
+              var f = notes[k];
+              for (var i2 = 0; i2 < n2; i2++) {
+                var t2 = i2 / sr2;
+                if (t2 >= start && t2 <= start + dur) {
+                  var dt = t2 - start;
+                  var env = Math.exp(-dt * 11.5) * (1 - dt / dur);
+                  arr2[i2] += (Math.sin(2 * Math.PI * f * t2) * 0.8 + Math.sin(2 * Math.PI * f * 2 * t2) * 0.2) * env * 0.30;
+                }
+              }
+            }
+            var wavBuf = buildWavBytes(sr2, arr2);
+            winWavUrl = bytesToDataUrl(wavBuf);
+            if (typeof Blob === "function" && typeof URL !== "undefined" && URL.createObjectURL) {
+              try {
+                winBlobUrl = URL.createObjectURL(new Blob([wavBuf], { type: "audio/wav" }));
+              } catch (_) {}
+            }
+          }
+          if (wavPool.length === 0 && typeof Audio === "function") {
+            for (var p = 0; p < 5; p++) {
+              try {
+                var el = new Audio();
+                el.preload = "auto";
+                el.volume = 1.0;
+                wavPool.push(el);
+              } catch (_) {}
+            }
+          }
+        }
+
+        function playWav(url, tag) {
+          try {
+            ensureWavAssets();
+            var targetUrl = url || winBlobUrl || winWavUrl;
+            if (tag === "win") {
+              var nowMs = Date.now();
+              if (nowMs - lastWinWavAt < 260) return true;
+              lastWinWavAt = nowMs;
+            }
+            var el = wavPool.length > 0 ? wavPool[poolIdx++ % wavPool.length] : (typeof Audio === "function" ? new Audio() : null);
+            if (!el) return false;
+            var player = el;
+            if (!el.paused && el.currentTime > 0 && typeof Audio === "function") {
+              player = new Audio(targetUrl);
+            } else if (player.src !== targetUrl) {
+              player.src = targetUrl;
+            }
+            player.muted = false;
+            player.volume = 1.0;
+            try { player.currentTime = 0; } catch (_) {}
+            var pr = player.play();
+            if (pr && pr.then) {
+              pr.then(function () {
+                if (tag === "win") setBadge("播放(WAV)", "ok");
+              }).catch(function (err) {
+                if (tag === "win") setBadge("阻擋(WAV:" + (err && err.name ? err.name : "err") + ")", "err");
+              });
+            } else if (tag === "win") {
+              setBadge("播放(WAV)", "ok");
+            }
+            return true;
+          } catch (_) {
+            if (tag === "win") setBadge("例外(WAV)", "err");
+            return false;
+          }
+        }
+
+        function unlock() {
+          if (!state.soundEnabled) {
+            setBadge("已關閉", "warn");
+            return;
+          }
+          ensureWavAssets();
+          var c = null;
+          try {
+            c = ensureCtx();
+            if (c) {
+              var buf = c.createBuffer(1, 1, 22050);
+              var src = c.createBufferSource();
+              src.buffer = buf;
+              src.connect(c.destination);
+              if (src.start) src.start(0);
+              if (c.state === "suspended" && c.resume) {
+                c.resume().then(function () {
+                  setBadge("已解鎖", "ok");
+                }).catch(function () {
+                  setBadge("待解鎖", "warn");
+                });
+              } else if (c.state === "running") {
+                setBadge("已解鎖", "ok");
+              } else {
+                setBadge("待解鎖", "warn");
+              }
+            } else {
+              setBadge("WAV就緒", "warn");
+            }
+          } catch (_) {
+            setBadge("WAV備援", "warn");
+          }
+          // 同步預熱 WAV 池中的第一支元素（靜音短暫 play/pause）
+          if (wavPool.length > 0) {
+            try {
+              var prime = wavPool[0];
+              prime.src = winBlobUrl || winWavUrl;
+              prime.muted = true;
+              var pr = prime.play();
+              if (pr && pr.then) {
+                pr.then(function () {
+                  try { prime.pause(); prime.currentTime = 0; } catch (_) {}
+                  prime.muted = false;
+                }).catch(function () { prime.muted = false; });
+              } else {
+                prime.muted = false;
+              }
+            } catch (_) {}
+          }
+        }
+
+        function tick() {
+          if (!state.soundEnabled) return;
+          if (state.audioMode === "wav") { playWav(tickWavUrl, "tick"); return; }
+          try {
+            var c = ensureCtx();
+            if (c && comp && c.state === "running") {
+              var now = c.currentTime;
+              var osc = c.createOscillator();
+              var g = c.createGain();
+              osc.type = "triangle";
+              osc.frequency.setValueAtTime(987.77, now);
+              g.gain.setValueAtTime(0.11, now);
+              g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+              osc.connect(g);
+              g.connect(comp);
+              osc.start(now);
+              osc.stop(now + 0.055);
+              return;
+            }
+          } catch (_) {}
+          if (state.audioMode === "auto") playWav(tickWavUrl, "tick");
+        }
+
+        function triggerWebChime() {
+          var c = ensureCtx();
+          if (!c || !comp) return false;
+          if (c.state === "suspended" && c.resume) {
+            c.resume().then(function () { setBadge("已解鎖", "ok"); }).catch(function () {});
+          }
+          if (c.state !== "running") return false;
+          var freqs = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+          var now = c.currentTime;
+          for (var i = 0; i < freqs.length; i++) {
+            var osc = c.createOscillator();
+            var g = c.createGain();
+            var t0 = now + i * 0.082;
+            var stopAt = t0 + 0.34;
+            osc.type = i % 2 === 0 ? "triangle" : "sine";
+            osc.frequency.setValueAtTime(freqs[i], t0);
+            g.gain.setValueAtTime(0.001, t0);
+            g.gain.linearRampToValueAtTime(0.36, t0 + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0008, stopAt);
+            osc.connect(g);
+            g.connect(comp);
+            osc.start(t0);
+            osc.stop(stopAt + 0.01);
+          }
+          return true;
+        }
+
+        function win() {
+          if (!state.soundEnabled) {
+            setBadge("已關閉", "warn");
+            return;
+          }
+          ensureWavAssets();
+          var wavSrc = winBlobUrl || winWavUrl;
+
+          if (state.audioMode === "wav") {
+            playWav(wavSrc, "win");
+            return;
+          }
+
+          var webOk = false;
+          try {
+            webOk = triggerWebChime();
+          } catch (_) {
+            webOk = false;
+          }
+
+          if (state.audioMode === "auto") {
+            if (webOk) {
+              setBadge("播放(Web)", "ok");
+            } else {
+              playWav(wavSrc, "win");
+            }
+          } else if (webOk) {
+            setBadge("播放(Web)", "ok");
+          } else {
+            setBadge("未啟動(Web)", "err");
+          }
+        }
+
+        function testChime() {
+          if (!state.soundEnabled) {
+            setBadge("已關閉", "warn");
+            return;
+          }
+          unlock();
+          win();
+        }
+
+        return { unlock: unlock, tick: tick, win: win, testChime: testChime, setBadge: setBadge };
+      })();
+
+      /* =========================================================
+         5. 多層飄雪與中獎彩帶特效
+         ========================================================= */
+      var Fx = (function () {
+        var canvas, ctx, w = 0, h = 0, snow = [], ribbons = [];
+
+        function seedSnow() {
+          snow = [];
+          var targetCount = w <= 720 ? 82 : 132;
+          for (var i = 0; i < targetCount; i++) {
+            var isBokeh = i % 14 === 0;
+            snow.push({
+              x: Math.random() * w,
+              y: Math.random() * h,
+              r: isBokeh ? (5.2 + Math.random() * 3.4) : (1.3 + Math.random() * 3.1),
+              vy: isBokeh ? (0.35 + Math.random() * 0.45) : (0.55 + Math.random() * 1.35),
+              vx: -0.45 + Math.random() * 0.9,
+              swayAmp: isBokeh ? (0.35 + Math.random() * 0.45) : (0.25 + Math.random() * 0.85),
+              swaySpeed: 0.012 + Math.random() * 0.022,
+              phase: Math.random() * Math.PI * 2,
+              alpha: isBokeh ? (0.18 + Math.random() * 0.12) : (0.54 + Math.random() * 0.36)
+            });
+          }
+        }
+
+        function init() {
+          canvas = $("fx-canvas");
+          if (!canvas || !canvas.getContext) return;
+          ctx = canvas.getContext("2d");
+          resize();
+          seedSnow();
+          window.addEventListener("resize", function () {
+            resize();
+            seedSnow();
+          });
+          requestAnimationFrame(loop);
+        }
+
+        function resize() {
+          w = canvas.width = window.innerWidth || 900;
+          h = canvas.height = window.innerHeight || 600;
+        }
+
+        function burst(n) {
+          var palette = ["#f7d882", "#ffd43b", "#69db7c", "#74c0fc", "#fffaf0"];
+          for (var i = 0; i < n; i++) {
+            ribbons.push({
+              x: w * 0.42 + (Math.random() - 0.5) * 220,
+              y: h * 0.38,
+              vx: (Math.random() - 0.5) * 11,
+              vy: -5 - Math.random() * 6.5,
+              g: 0.24 + Math.random() * 0.1,
+              size: 5 + Math.random() * 6,
+              color: palette[i % palette.length],
+              rot: Math.random() * Math.PI * 2,
+              vr: (Math.random() - 0.5) * 0.24,
+              life: 105 + Math.random() * 45
+            });
+          }
+        }
+
+        function loop() {
+          if (ctx) {
+            ctx.clearRect(0, 0, w, h);
+            for (var i = 0; i < snow.length; i++) {
+              var s = snow[i];
+              s.phase += s.swaySpeed;
+              s.x += s.vx + Math.sin(s.phase) * s.swayAmp;
+              s.y += s.vy;
+              if (s.y > h + s.r * 2) { s.y = -s.r * 2; s.x = Math.random() * w; }
+              if (s.x < -12) s.x = w + 12;
+              if (s.x > w + 12) s.x = -12;
+              ctx.beginPath();
+              ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+              ctx.fillStyle = "rgba(255, 250, 240, " + s.alpha + ")";
+              ctx.fill();
+            }
+            for (var j = ribbons.length - 1; j >= 0; j--) {
+              var c = ribbons[j];
+              c.x += c.vx;
+              c.y += c.vy;
+              c.vy += c.g;
+              c.rot += c.vr;
+              c.life -= 1;
+              if (c.life <= 0 || c.y > h + 25) { ribbons.splice(j, 1); continue; }
+              ctx.save();
+              ctx.translate(c.x, c.y);
+              ctx.rotate(c.rot);
+              ctx.fillStyle = c.color;
+              ctx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size * 0.6);
+              ctx.restore();
+            }
+          }
+          requestAnimationFrame(loop);
+        }
+
+        return { init: init, burst: burst };
+      })();
+
+      /* =========================================================
+         6. 渲染函式
+         ========================================================= */
+      function renderLights() {
+        var bar = $("lights-bar");
+        var frag = document.createDocumentFragment();
+        for (var i = 0; i < 28; i++) {
+          var b = document.createElement("span");
+          b.className = "bulb";
+          frag.appendChild(b);
+        }
+        bar.appendChild(frag);
+      }
+
+      function getPool() {
+        var pool = [];
+        for (var i = 0; i < ROSTER.length; i++) {
+          var r = ROSTER[i];
+          if (!state.activeIds.has(r.id)) continue;
+          if (state.noRepeat && state.drawnIds.has(r.id)) continue;
+          pool.push(r);
+        }
+        return pool;
+      }
+
+      function renderStats() {
+        var total = ROSTER.length;
+        var active = state.activeIds.size;
+        var pool = getPool().length;
+        var drawn = state.history.length;
+        var remaining = Math.max(0, total - state.drawnIds.size);
+
+        $("stat-roster").textContent = String(active);
+        $("stat-pool").textContent = pool + " / " + total;
+        $("stat-drawn").textContent = String(drawn);
+        $("remaining-badge").textContent = "剩餘 " + remaining + " / " + total;
+        $("drawn-count-badge").textContent = drawn + " 張";
+        $("active-count-badge").textContent = "啟用 " + active;
+
+        $("draw-btn").disabled = state.isDrawing;
+        $("draw-btn").textContent = state.isDrawing ? "抽籤中..." : "開始抽籤";
+        $("stage-foot").textContent =
+          (state.noRepeat ? "不重複抽籤已啟用" : "可重複抽籤模式") +
+          "｜Space 快捷抽籤｜iPad/iPhone 請關閉側邊靜音鍵並調高音量";
+        $("no-repeat-btn").textContent = state.noRepeat ? "不重複抽籤（已開啟）" : "不重複抽籤（已關閉）";
+        $("no-repeat-btn").classList.toggle("btn-active", state.noRepeat);
+
+        var allActive = active === total;
+        $("filter-all").classList.toggle("btn-active", allActive);
+        $("filter-t1").classList.toggle("btn-active", state.activeIds.has(45));
+        $("filter-t2").classList.toggle("btn-active", state.activeIds.has(46));
+      }
+
+      function renderDrawn() {
+        var box = $("drawn-scroll");
+        box.innerHTML = "";
+        if (state.history.length === 0) {
+          box.innerHTML = '<p class="empty">尚未抽出任何號碼，開始抽籤後會依順序顯示在這裡。</p>';
+          return;
+        }
+        for (var i = 0; i < state.history.length; i++) {
+          var rec = state.history[i];
+          var row = document.createElement("div");
+          row.className = "drawn-item" + (state.selectedOrder === rec.order ? " selected" : "");
+          row.dataset.order = String(rec.order);
+          row.innerHTML = '<span>' + rec.label + '</span><span class="drawn-seq">#' + rec.order + '</span>';
+          box.appendChild(row);
+        }
+      }
+
+      function renderRoster() {
+        var grid = $("roster-grid");
+        grid.innerHTML = "";
+        var q = state.search.trim().toLowerCase();
+        for (var i = 0; i < ROSTER.length; i++) {
+          var r = ROSTER[i];
+          if (q && r.searchText.toLowerCase().indexOf(q) === -1) continue;
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.dataset.id = String(r.id);
+          btn.className = "num-btn" +
+            (r.isTeacher ? " teacher" : "") +
+            (!state.activeIds.has(r.id) ? " excluded" : "") +
+            (state.drawnIds.has(r.id) ? " drawn" : "");
+          btn.textContent = r.gridLabel + (state.drawnIds.has(r.id) ? " ✓" : "");
+          btn.title = r.label;
+          grid.appendChild(btn);
+        }
+      }
+
+      function renderHistory() {
+        var ul = $("history-list");
+        ul.innerHTML = "";
+        if (state.history.length === 0) {
+          ul.innerHTML = '<li class="empty">目前尚無抽籤紀錄。</li>';
+          return;
+        }
+        for (var i = state.history.length - 1; i >= 0; i--) {
+          var rec = state.history[i];
+          var li = document.createElement("li");
+          li.className = "history-row";
+          li.innerHTML = '<span>#' + rec.order + ' ' + rec.label + '</span><span>' + rec.time + '</span>';
+          ul.appendChild(li);
+        }
+      }
+
+      function renderAll() {
+        renderStats();
+        renderDrawn();
+        renderRoster();
+        renderHistory();
+      }
+
+      function nowTime() {
+        var d = new Date();
+        var p = function (n) { return n < 10 ? "0" + n : String(n); };
+        return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+      }
+
+      function historyText() {
+        if (state.history.length === 0) return "尚無抽籤紀錄";
+        var lines = ["聖誕節互動抽籤紀錄"];
+        for (var i = 0; i < state.history.length; i++) {
+          var r = state.history[i];
+          lines.push("#" + r.order + " " + r.label + " (" + r.time + ")");
+        }
+        return lines.join("\n");
+      }
+
+      /* =========================================================
+         7. 抽籤流程（單飛 drawToken + RAF + 3500ms 看門狗）
+         ========================================================= */
+      function startDraw() {
+        if (state.isDrawing) {
+          showNotice("抽籤正在進行中；若畫面卡住可按「解除卡住」。", { unstick: true });
+          return;
+        }
+
+        var pool = getPool();
+        if (pool.length === 0) {
+          showNotice("目前沒有可抽的號碼！請調整「參與名單」、切換重複模式或「重設抽籤」。");
+          return;
+        }
+
+        clearTimers();
+        var token = ++state.drawToken;
+        state.isDrawing = true;
+        renderStats();
+        AudioEngine.unlock();
+
+        var winner = pool[Math.floor(Math.random() * pool.length)];
+        runtime.winner = winner;
+
+        var start = performance.now();
+        var duration = 1550;
+        var lastTick = 0;
+
+        $("gift").classList.add("shaking");
+        $("stage-tag").textContent = "滾動抽籤中...";
+        $("winner-text").classList.remove("pop");
+        $("stage-hint").textContent = "聖誕老人正在翻找幸運籤...";
+
+        runtime.watchdogId = setTimeout(function () {
+          if (token !== state.drawToken || !state.isDrawing) return;
+          finishDraw(token, runtime.winner || winner);
+          showNotice("抽籤看門狗已自動完成並解除鎖定。", { unstick: true });
+        }, 3500);
+
+        function frame(t) {
+          if (token !== state.drawToken || !state.isDrawing) return;
+          try {
+            var p = Math.min(1, Math.max(0, (t - start) / duration));
+            var cand = pool[Math.floor(Math.random() * pool.length)];
+            if (cand) $("winner-text").textContent = cand.label;
+            if (t - lastTick >= 65 + p * 140) {
+              AudioEngine.tick();
+              lastTick = t;
+            }
+            if (p < 1) {
+              runtime.rafId = requestAnimationFrame(frame);
+            } else {
+              finishDraw(token, runtime.winner || winner);
+            }
+          } catch (_) {
+            finishDraw(token, runtime.winner || winner);
+          }
+        }
+
+        runtime.rafId = requestAnimationFrame(frame);
+      }
+
+      function finishDraw(token, winner) {
+        if (token !== state.drawToken) return;
+        state.drawToken += 1;
+        try {
+          var chosen = winner || ROSTER[0];
+          $("gift").classList.remove("shaking");
+          $("stage-tag").textContent = "✨ 聖誕幸運得主 ✨";
+          $("winner-text").textContent = chosen.label;
+          $("winner-text").classList.add("pop");
+          $("stage-hint").textContent = chosen.isTeacher
+            ? "感謝老師參與！聖誕快樂 ✨"
+            : "恭喜抽中！已加入「已抽出號碼」🎁";
+
+          if (state.noRepeat) state.drawnIds.add(chosen.id);
+          var order = state.history.length + 1;
+          state.selectedOrder = order;
+          state.history.push({ order: order, id: chosen.id, label: chosen.label, time: nowTime() });
+
+          AudioEngine.win();
+          Fx.burst(chosen.isTeacher ? 110 : 75);
+        } finally {
+          clearTimers();
+          state.isDrawing = false;
+          renderAll();
+        }
+      }
+
+      function performReset() {
+        clearTimers();
+        state.drawToken += 1;
+        state.isDrawing = false;
+        state.drawnIds.clear();
+        state.history = [];
+        state.selectedOrder = null;
+        $("gift").classList.remove("shaking");
+        $("stage-tag").textContent = "聖誕幸運抽籤";
+        $("winner-text").textContent = "準備抽籤";
+        $("stage-hint").textContent = "點擊下方「開始抽籤」或按空白鍵抽出幸運名單";
+        hideNotice();
+        renderAll();
+      }
+
+      /* =========================================================
+         8. 事件綁定與初始化
+         ========================================================= */
+      function bindEvents() {
+        var unlockGesture = function () { AudioEngine.unlock(); };
+        document.addEventListener("pointerdown", unlockGesture, { passive: true });
+        document.addEventListener("touchstart", unlockGesture, { passive: true });
+        document.addEventListener("click", unlockGesture, { passive: true });
+        document.addEventListener("keydown", unlockGesture, { passive: true });
+
+        $("draw-btn").addEventListener("click", startDraw);
+
+        $("reset-btn").addEventListener("click", function () {
+          if (state.history.length === 0 && state.drawnIds.size === 0) {
+            performReset();
+            return;
+          }
+          showNotice("確定要清除所有已抽出號碼與歷史紀錄嗎？", { confirmReset: true });
+        });
+
+        $("confirm-reset").addEventListener("click", performReset);
+        $("unstick-btn").addEventListener("click", function () { forceUnstick("手動解除"); });
+        $("close-notice").addEventListener("click", hideNotice);
+
+        $("sound-toggle").addEventListener("click", function () {
+          state.soundEnabled = !state.soundEnabled;
+          $("sound-toggle").textContent = state.soundEnabled ? "音效：開" : "音效：關";
+          AudioEngine.unlock();
+        });
+
+        $("audio-unlock").addEventListener("click", function () {
+          AudioEngine.unlock();
+          AudioEngine.testChime();
+        });
+
+        $("sound-test").addEventListener("click", function () {
+          AudioEngine.testChime();
+          Fx.burst(35);
+        });
+
+        $("audio-mode").addEventListener("change", function (e) {
+          state.audioMode = e.target.value;
+          AudioEngine.unlock();
+        });
+
+        $("no-repeat-btn").addEventListener("click", function () {
+          state.noRepeat = !state.noRepeat;
+          renderStats();
+        });
+
+        $("search-box").addEventListener("input", function (e) {
+          state.search = e.target.value || "";
+          renderRoster();
+        });
+
+        $("filter-all").addEventListener("click", function () {
+          state.activeIds = new Set(ROSTER.map(function (r) { return r.id; }));
+          renderAll();
+        });
+
+        $("filter-t1").addEventListener("click", function () {
+          if (state.activeIds.has(45)) state.activeIds.delete(45);
+          else state.activeIds.add(45);
+          renderAll();
+        });
+
+        $("filter-t2").addEventListener("click", function () {
+          if (state.activeIds.has(46)) state.activeIds.delete(46);
+          else state.activeIds.add(46);
+          renderAll();
+        });
+
+        $("roster-grid").addEventListener("click", function (e) {
+          var btn = e.target.closest(".num-btn");
+          if (!btn) return;
+          var id = Number(btn.dataset.id);
+          if (!id) return;
+          if (state.activeIds.has(id)) state.activeIds.delete(id);
+          else state.activeIds.add(id);
+          renderAll();
+        });
+
+        $("drawn-scroll").addEventListener("click", function (e) {
+          var row = e.target.closest(".drawn-item");
+          if (!row) return;
+          var ord = Number(row.dataset.order);
+          state.selectedOrder = state.selectedOrder === ord ? null : ord;
+          var found = state.history.find(function (r) { return r.order === ord; });
+          if (found) {
+            $("winner-text").textContent = found.label;
+            $("stage-tag").textContent = "檢視第 #" + found.order + " 筆";
+            $("stage-hint").textContent = "抽出時間：" + found.time;
+          }
+          renderDrawn();
+        });
+
+        $("copy-btn").addEventListener("click", function () {
+          var text = historyText();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              showNotice("已複製抽籤紀錄到剪貼簿。");
+            }).catch(function () { fallbackCopy(text); });
+          } else {
+            fallbackCopy(text);
+          }
+        });
+
+        $("export-btn").addEventListener("click", function () {
+          try {
+            var blob = new Blob([historyText()], { type: "text/plain;charset=utf-8" });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = "聖誕節抽籤紀錄.txt";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          } catch (_) {
+            showNotice("匯出 TXT 失敗，請改用「複製紀錄」。");
+          }
+        });
+
+        document.addEventListener("keydown", function (e) {
+          if (e.code === "Space" || e.key === " ") {
+            var tag = document.activeElement && document.activeElement.tagName;
+            if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+            e.preventDefault();
+            startDraw();
+          }
+        });
+
+        window.addEventListener("error", function (ev) {
+          if (state.isDrawing) forceUnstick("執行期錯誤");
+          else if (ev && ev.message) showNotice("發生錯誤：" + ev.message, { unstick: true });
+        });
+      }
+
+      function fallbackCopy(text) {
+        try {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          showNotice("已複製抽籤紀錄到剪貼簿。");
+        } catch (_) {
+          showNotice("複製失敗，請手動選取紀錄。");
+        }
+      }
+
+      function init() {
+        renderLights();
+        renderAll();
+        bindEvents();
+        Fx.init();
+        AudioEngine.setBadge("待解鎖", "warn");
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
